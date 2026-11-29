@@ -3,6 +3,7 @@
   "version": "2.0.0",
   "description": "Unified Minecraft Bot with Advanced Sonar Bypass and Web/Discord Dashboard",
   "main": "server.js",
+  "type": "module",
   "scripts": {
     "start": "node server.js",
     "discord": "node discord-bot.js"
