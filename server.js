@@ -12,11 +12,11 @@ import { createRequire } from "module";
 
 const customRequire = typeof require !== "undefined" ? require : createRequire(import.meta.url);
 
-let pathfinderPkg: any = null;
-let pathfinder: any = null;
-let Movements: any = null;
-let goals: any = null;
-let GoalBlock: any = null;
+let pathfinderPkg = null;
+let pathfinder = null;
+let Movements = null;
+let goals = null;
+let GoalBlock = null;
 
 try {
   pathfinderPkg = customRequire("mineflayer-pathfinder");
@@ -28,7 +28,7 @@ try {
   console.log("[Notice] mineflayer-pathfinder package not installed. Anti-AFK will run without pathfinder.");
 }
 
-let minecraftData: any = null;
+let minecraftData = null;
 try {
   minecraftData = customRequire("minecraft-data");
 } catch (e) {
@@ -45,7 +45,6 @@ const io = new Server(httpServer, { cors: { origin: "*" } });
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Serve static files from public or dist directory if present
 const publicDir = path.join(__dirname, "public");
 if (fs.existsSync(publicDir)) {
   app.use(express.static(publicDir));
@@ -61,10 +60,9 @@ const DATA_FILE = path.join(__dirname, "bot-slots.json");
 const AUTH_FILE = path.join(__dirname, "auth-data.json");
 const LOGS_LIMIT = 500;
 
-// Logging store for web dashboard / logs
-const inMemoryLogs: string[] = [];
+const inMemoryLogs = [];
 
-function addGlobalLog(msg: string) {
+function addGlobalLog(msg) {
   const timestamp = new Date().toISOString();
   const formatted = `[${timestamp}] ${msg}`;
   inMemoryLogs.push(formatted);
@@ -74,16 +72,15 @@ function addGlobalLog(msg: string) {
   console.log(msg);
 }
 
-function getGlobalLogs(): string[] {
+function getGlobalLogs() {
   return [...inMemoryLogs];
 }
 
-// Encryption helpers for passwords
 const ENC_KEY = crypto.createHash("sha256")
   .update(process.env.SESSION_SECRET || "mc-afk-enc-key-change-me")
   .digest();
 
-function encryptPass(text: string | null | undefined): string | null {
+function encryptPass(text) {
   if (!text) return null;
   try {
     const iv = crypto.randomBytes(16);
@@ -95,7 +92,7 @@ function encryptPass(text: string | null | undefined): string | null {
   }
 }
 
-function decryptPass(enc: string | null | undefined): string | null {
+function decryptPass(enc) {
   if (!enc) return null;
   if (!enc.includes(":")) return enc;
   try {
@@ -107,44 +104,38 @@ function decryptPass(enc: string | null | undefined): string | null {
   }
 }
 
-// Authentication Data & Admin Management
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "kaiser";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin@kaiser";
 
-function hashPassword(pw: string): string {
+function hashPassword(pw) {
   return crypto.createHash("sha256").update(pw + "mc-afk-salt-2024").digest("hex");
 }
 
-function generateToken(): string {
+function generateToken() {
   return crypto.randomBytes(32).toString("hex");
 }
 
-interface AuthData {
-  tempAccounts: any[];
-  sessions: any[];
-}
-
-function loadAuthData(): AuthData {
+function loadAuthData() {
   try {
     if (fs.existsSync(AUTH_FILE)) return JSON.parse(fs.readFileSync(AUTH_FILE, "utf-8"));
   } catch {}
   return { tempAccounts: [], sessions: [] };
 }
 
-function saveAuthData(d: AuthData) {
+function saveAuthData(d) {
   try {
     fs.writeFileSync(AUTH_FILE, JSON.stringify(d, null, 2));
   } catch {}
 }
 
-function purgeAuthData(d: AuthData): AuthData {
+function purgeAuthData(d) {
   const now = Date.now();
   d.sessions = d.sessions.filter(s => s.expiresAt > now);
   d.tempAccounts = d.tempAccounts.filter(a => !a.revoked || a.expiresAt > now);
   return d;
 }
 
-function extractToken(req: express.Request): string | null {
+function extractToken(req) {
   const auth = req.headers.authorization;
   if (auth?.startsWith("Bearer ")) return auth.slice(7);
   const cookie = (req.headers.cookie || "").split(";").find(c => c.trim().startsWith("mc_token="));
@@ -152,31 +143,31 @@ function extractToken(req: express.Request): string | null {
   return null;
 }
 
-function getSession(req: express.Request) {
+function getSession(req) {
   const token = extractToken(req);
   if (!token) return null;
   const d = purgeAuthData(loadAuthData());
   return d.sessions.find(s => s.token === token && s.expiresAt > Date.now()) ?? null;
 }
 
-function requireAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
+function requireAdmin(req, res, next) {
   const session = getSession(req);
   if (!session || session.type !== "admin") {
     res.status(403).json({ error: "Admin access required" });
     return;
   }
-  (req as any).session = session;
+  req.session = session;
   next();
 }
 
-function requireSlotAccess(req: express.Request, res: express.Response, next: express.NextFunction) {
+function requireSlotAccess(req, res, next) {
   const session = getSession(req);
   if (!session) {
     res.status(401).json({ error: "Not logged in" });
     return;
   }
   if (session.type === "admin") {
-    (req as any).session = session;
+    req.session = session;
     next();
     return;
   }
@@ -194,12 +185,12 @@ function requireSlotAccess(req: express.Request, res: express.Response, next: ex
     res.status(403).json({ error: `Access denied — you can only use Slot ${account.allowedSlot}` });
     return;
   }
-  (req as any).session = session;
-  (req as any).allowedSlot = String(account.allowedSlot);
+  req.session = session;
+  req.allowedSlot = String(account.allowedSlot);
   next();
 }
 
-function sanitizeAccount(a: any) {
+function sanitizeAccount(a) {
   return {
     id: a.id,
     username: a.username,
@@ -211,7 +202,6 @@ function sanitizeAccount(a: any) {
   };
 }
 
-// AUTH ROUTES
 app.post("/api/auth/login", (req, res) => {
   const { username, password } = req.body;
   if (!username || !password) {
@@ -355,13 +345,10 @@ app.get("/api/admin/stats", requireAdmin, (_req, res) => {
   });
 });
 
-// ================================================================
-// DISCORD WEBHOOK INTEGRATION
-// ================================================================
 let lastDiscordSend = 0;
 const DISCORD_RATE_LIMIT_MS = 5000;
 
-function sendDiscordWebhook(content: string, color = 0x0099ff) {
+function sendDiscordWebhook(content, color = 0x0099ff) {
   const webhookUrl = process.env.DISCORD_WEBHOOK_URL;
   if (!webhookUrl || webhookUrl.includes("YOUR_DISCORD")) return;
 
@@ -399,28 +386,24 @@ function sendDiscordWebhook(content: string, color = 0x0099ff) {
     req.on("error", (e) => addGlobalLog(`[Discord] Error: ${e.message}`));
     req.write(payload);
     req.end();
-  } catch (e: any) {
+  } catch (e) {
     addGlobalLog(`[Discord] Webhook error: ${e.message}`);
   }
 }
-
-// ================================================================
-//  BOT SYSTEM (MULTI-SLOT & ANTI-AFK MODULES)
-// ================================================================
 
 const RECONNECT_BASE_MS = 12_000;
 const RECONNECT_MAX_MS = 5 * 60_000;
 const GHOST_DELAY_MS = 45_000;
 const JITTER_MS = 3_000;
 
-function loadSlots(): Record<string, any> {
+function loadSlots() {
   try {
     if (fs.existsSync(DATA_FILE)) return JSON.parse(fs.readFileSync(DATA_FILE, "utf-8"));
   } catch {}
   return {};
 }
 
-function saveSlots(slots: Record<string, any>) {
+function saveSlots(slots) {
   try {
     fs.writeFileSync(DATA_FILE, JSON.stringify(slots, null, 2), "utf-8");
   } catch {}
@@ -428,38 +411,23 @@ function saveSlots(slots: Record<string, any>) {
 
 let slotsData = loadSlots();
 
-function getSlotData(id: string) {
+function getSlotData(id) {
   return slotsData[String(id)] ?? null;
 }
 
-function setSlotData(id: string, data: any) {
+function setSlotData(id, data) {
   slotsData[String(id)] = data;
   saveSlots(slotsData);
 }
 
-function deleteSlotData(id: string) {
+function deleteSlotData(id) {
   delete slotsData[String(id)];
   saveSlots(slotsData);
 }
 
-interface BotState {
-  slotId: string;
-  bot: any;
-  reconnectTimer: any;
-  afkTimers: any[];
-  shouldReconnect: boolean;
-  isReconnecting: boolean;
-  destroyed: boolean;
-  reconnectAttempts: number;
-  lastActivity: number;
-  startTime: number;
-  lockedTarget?: any;
-  lockedTargetExpiry?: number;
-}
+const botStates = new Map();
 
-const botStates = new Map<string, BotState>();
-
-function freshState(slotId: string): BotState {
+function freshState(slotId) {
   return {
     slotId,
     bot: null,
@@ -474,26 +442,26 @@ function freshState(slotId: string): BotState {
   };
 }
 
-function getState(slotId: string): BotState {
+function getState(slotId) {
   const id = String(slotId);
   if (!botStates.has(id)) botStates.set(id, freshState(id));
-  return botStates.get(id)!;
+  return botStates.get(id);
 }
 
-function emitStatus(slotId: string) {
+function emitStatus(slotId) {
   const state = getState(slotId);
   const data = getSlotData(slotId);
   const status = {
     slotId: String(slotId),
     online: false,
     reconnecting: state.isReconnecting,
-    playerCount: null as number | null,
-    players: [] as string[],
+    playerCount: null,
+    players: [],
     serverHost: data?.host ?? null,
     coords: state.bot?.entity?.position ?? null,
   };
   if (state.bot?.entity) {
-    const players = Object.values(state.bot.players ?? {}).map((p: any) => p.username);
+    const players = Object.values(state.bot.players ?? {}).map((p) => p.username);
     status.online = true;
     status.reconnecting = false;
     status.playerCount = players.length;
@@ -503,13 +471,13 @@ function emitStatus(slotId: string) {
   return status;
 }
 
-function emitLog(slotId: string, sender: string, message: string) {
+function emitLog(slotId, sender, message) {
   const formatted = `[Slot ${slotId}] [${sender}] ${message}`;
   addGlobalLog(formatted);
   io.emit("botLog", { slotId: String(slotId), sender, message, timestamp: new Date().toISOString() });
 }
 
-function parseKickReason(reason: any): string {
+function parseKickReason(reason) {
   try {
     if (typeof reason === "string") {
       try {
@@ -528,21 +496,18 @@ function parseKickReason(reason: any): string {
   }
 }
 
-// Clear internal timers for anti-AFK modules
-function stopAfk(state: BotState) {
+function stopAfk(state) {
   if (state.afkTimers && state.afkTimers.length > 0) {
     state.afkTimers.forEach(t => clearInterval(t));
     state.afkTimers = [];
   }
 }
 
-// ADVANCED ANTI-AFK ENGINE + COMBAT + AUTO-EAT + BED MODULES
-function startAfkModules(state: BotState, cfg: any) {
+function startAfkModules(state, cfg) {
   stopAfk(state);
   const b = state.bot;
   if (!b) return;
 
-  // 1. Movement AFK Loop (Forward/Back/Jump)
   const afkInterval = setInterval(() => {
     if (!state.bot?.entity) return;
     try {
@@ -569,7 +534,6 @@ function startAfkModules(state: BotState, cfg: any) {
   }, 20_000);
   state.afkTimers.push(afkInterval);
 
-  // 2. Arm Swinging
   const swingInterval = setInterval(() => {
     if (!state.bot?.entity) return;
     try {
@@ -578,7 +542,6 @@ function startAfkModules(state: BotState, cfg: any) {
   }, 10_000 + Math.floor(Math.random() * 20_000));
   state.afkTimers.push(swingInterval);
 
-  // 3. Hotbar Cycling
   const hotbarInterval = setInterval(() => {
     if (!state.bot?.entity) return;
     try {
@@ -588,7 +551,6 @@ function startAfkModules(state: BotState, cfg: any) {
   }, 30_000 + Math.floor(Math.random() * 30_000));
   state.afkTimers.push(hotbarInterval);
 
-  // 4. Random Look Around
   const lookInterval = setInterval(() => {
     if (!state.bot?.entity) return;
     try {
@@ -600,7 +562,6 @@ function startAfkModules(state: BotState, cfg: any) {
   }, 15_000 + Math.floor(Math.random() * 20_000));
   state.afkTimers.push(lookInterval);
 
-  // 5. Teabagging / Sneak
   const teabagInterval = setInterval(() => {
     if (!state.bot?.entity) return;
     if (Math.random() > 0.7) {
@@ -621,11 +582,10 @@ function startAfkModules(state: BotState, cfg: any) {
   }, 60_000 + Math.floor(Math.random() * 60_000));
   state.afkTimers.push(teabagInterval);
 
-  // 6. Auto-Eat on Health Event
   b.on("health", () => {
     try {
       if (b.food < 14) {
-        const food = b.inventory?.items()?.find((i: any) => i.foodPoints && i.foodPoints > 0);
+        const food = b.inventory?.items()?.find((i) => i.foodPoints && i.foodPoints > 0);
         if (food) {
           b.equip(food, "hand")
             .then(() => b.consume())
@@ -635,7 +595,6 @@ function startAfkModules(state: BotState, cfg: any) {
     } catch {}
   });
 
-  // 7. Auto Bed / Night Sleeping
   let isTryingToSleep = false;
   const bedInterval = setInterval(async () => {
     if (!state.bot?.entity) return;
@@ -643,7 +602,7 @@ function startAfkModules(state: BotState, cfg: any) {
       const isNight = b.time?.timeOfDay >= 12500 && b.time?.timeOfDay <= 23500;
       if (isNight && !isTryingToSleep) {
         const bedBlock = b.findBlock?.({
-          matching: (block: any) => block.name.includes("bed"),
+          matching: (block) => block.name.includes("bed"),
           maxDistance: 8,
         });
         if (bedBlock) {
@@ -663,19 +622,19 @@ function startAfkModules(state: BotState, cfg: any) {
   state.afkTimers.push(bedInterval);
 }
 
-function cancelReconnect(state: BotState) {
+function cancelReconnect(state) {
   if (state.reconnectTimer) {
     clearTimeout(state.reconnectTimer);
     state.reconnectTimer = null;
   }
 }
 
-function calcBackoff(attempts: number) {
+function calcBackoff(attempts) {
   const base = Math.min(RECONNECT_BASE_MS * (2 ** attempts), RECONNECT_MAX_MS);
   return Math.max(RECONNECT_BASE_MS, base + (Math.random() - 0.5) * 2 * JITTER_MS);
 }
 
-function destroyBot(state: BotState) {
+function destroyBot(state) {
   if (state.destroyed) return;
   state.destroyed = true;
   stopAfk(state);
@@ -690,7 +649,7 @@ function destroyBot(state: BotState) {
   } catch {}
 }
 
-function scheduleReconnect(state: BotState, delayOverrideMs?: number) {
+function scheduleReconnect(state, delayOverrideMs) {
   cancelReconnect(state);
   if (!state.shouldReconnect) return;
   state.isReconnecting = true;
@@ -707,7 +666,7 @@ function scheduleReconnect(state: BotState, delayOverrideMs?: number) {
   }, delay);
 }
 
-function createMineflayerBot(slotId: string, cfg: any) {
+function createMineflayerBot(slotId, cfg) {
   const state = getState(slotId);
   state.destroyed = false;
 
@@ -748,19 +707,17 @@ function createMineflayerBot(slotId: string, cfg: any) {
 
     startAfkModules(state, cfg);
 
-    // Auto Pathfinder default Movements setup
     if (minecraftData && Movements) {
       try {
         const mcData = minecraftData(b.version);
         if (mcData) {
           const move = new Movements(b);
           move.canDig = false;
-          (b as any).pathfinder?.setMovements(move);
+          b.pathfinder?.setMovements(move);
         }
       } catch {}
     }
 
-    // Auto login/register password execution
     const rp = decryptPass(cfg.password);
     if (rp) {
       setTimeout(() => {
@@ -772,12 +729,12 @@ function createMineflayerBot(slotId: string, cfg: any) {
     }
   });
 
-  b.on("chat", (username: string, message: string) => {
+  b.on("chat", (username, message) => {
     if (b !== state.bot || username === b.username) return;
     emitLog(slotId, username, message);
   });
 
-  b.on("message", (jsonMsg: any) => {
+  b.on("message", (jsonMsg) => {
     if (b !== state.bot) return;
     const raw = jsonMsg.toString();
     const lower = raw.toLowerCase();
@@ -812,12 +769,12 @@ function createMineflayerBot(slotId: string, cfg: any) {
   b.on("playerLeft", () => {
     if (b === state.bot) emitStatus(slotId);
   });
-  b.on("error", (err: any) => {
+  b.on("error", (err) => {
     if (b !== state.bot) return;
     emitLog(slotId, "[Error]", String(err?.message ?? err));
   });
 
-  b.on("kicked", (reason: any) => {
+  b.on("kicked", (reason) => {
     if (b !== state.bot) return;
     const msg = parseKickReason(reason);
     emitLog(slotId, "[System]", `❌ Kicked: ${msg}`);
@@ -830,7 +787,7 @@ function createMineflayerBot(slotId: string, cfg: any) {
     scheduleReconnect(state, isGhost ? GHOST_DELAY_MS : undefined);
   });
 
-  b.on("end", (reason: any) => {
+  b.on("end", (reason) => {
     if (b !== state.bot) return;
     emitLog(slotId, "[System]", `🔌 Disconnected: ${String(reason ?? "unknown")}`);
     sendDiscordWebhook(`[-] **Slot ${slotId} Disconnected**: ${String(reason ?? "unknown")}`, 0xf87171);
@@ -839,7 +796,7 @@ function createMineflayerBot(slotId: string, cfg: any) {
   });
 }
 
-function startSlot(slotId: string) {
+function startSlot(slotId) {
   const data = getSlotData(slotId);
   if (!data?.registered) return { ok: false, error: "Slot not registered" };
   if (!data.host) return { ok: false, error: "No host configured" };
@@ -855,7 +812,7 @@ function startSlot(slotId: string) {
   return { ok: true };
 }
 
-function stopSlot(slotId: string) {
+function stopSlot(slotId) {
   const state = getState(slotId);
   state.shouldReconnect = false;
   state.isReconnecting = false;
@@ -866,18 +823,14 @@ function stopSlot(slotId: string) {
   return { ok: true };
 }
 
-function restartSlot(slotId: string) {
+function restartSlot(slotId) {
   stopSlot(slotId);
   setTimeout(() => startSlot(slotId), 2_000);
   return { ok: true };
 }
 
-// ================================================================
-//  EXPRESS SLOT CONTROL API ROUTES
-// ================================================================
-
 app.get("/api/slots", (_req, res) => {
-  const result: Record<string, any> = {};
+  const result = {};
   for (let i = 1; i <= MAX_SLOTS; i++) {
     const id = String(i);
     const data = slotsData[id] ?? null;
@@ -900,7 +853,7 @@ app.get("/api/slot/:id/status", (req, res) => {
   const state = getState(id);
   const data = getSlotData(id);
   const online = !!state.bot?.entity;
-  const players = online ? Object.values(state.bot.players ?? {}).map((p: any) => p.username) : [];
+  const players = online ? Object.values(state.bot.players ?? {}).map((p) => p.username) : [];
   res.json({
     slotId: id,
     registered: data?.registered ?? false,
@@ -1008,10 +961,6 @@ app.get("/api/admin/slot/:id/password", requireAdmin, (req, res) => {
   res.json({ slotId: req.params.id, username: d.username, password: plain || "(no password set)" });
 });
 
-// ================================================================
-// DASHBOARD & HTML INTERFACE ROUTES (FROM INDEX.JS)
-// ================================================================
-
 app.get("/ping", (_req, res) => res.send("pong"));
 
 app.get("/health", (_req, res) => {
@@ -1032,7 +981,6 @@ app.get("/api/healthz", (_req, res) => {
   res.json({ status: "ok", activeBots });
 });
 
-// Primary HTML Dashboard View
 app.get("/", (_req, res) => {
   res.send(`
     <!DOCTYPE html>
@@ -1220,7 +1168,7 @@ app.get("/tutorial", (_req, res) => {
 
 app.get("/logs", (_req, res) => {
   const logs = getGlobalLogs();
-  const escapeHTML = (str: string) =>
+  const escapeHTML = (str) =>
     str.replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m] || m);
 
   res.send(`
@@ -1300,7 +1248,7 @@ app.post("/command", (req, res) => {
     try {
       state.bot.chat(cmd);
       res.json({ success: true, msg: `Sent to slot 1: ${cmd}` });
-    } catch (e: any) {
+    } catch (e) {
       res.json({ success: false, msg: e.message });
     }
   } else {
@@ -1308,7 +1256,6 @@ app.post("/command", (req, res) => {
   }
 });
 
-// ── Socket.IO Connection ──────────────────────────────────────────
 io.on("connection", (socket) => {
   addGlobalLog(`[WS] Client connected: ${socket.id}`);
   for (let i = 1; i <= MAX_SLOTS; i++) {
@@ -1319,7 +1266,6 @@ io.on("connection", (socket) => {
   });
 });
 
-// ── Auto-start registered slots on boot ─────────────────────────
 for (const [id, data] of Object.entries(slotsData)) {
   if (data?.registered && data?.host) {
     addGlobalLog(`[Boot] Auto-starting slot ${id}...`);
@@ -1327,7 +1273,6 @@ for (const [id, data] of Object.entries(slotsData)) {
   }
 }
 
-// ── Self-ping Keep-Alive ──────────────────────────────────────────
 const pingTarget =
   process.env.APP_URL ||
   process.env.RENDER_EXTERNAL_URL ||
@@ -1341,14 +1286,13 @@ if (pingTarget) {
     try {
       await fetch(selfUrl);
       addGlobalLog(`[KeepAlive] ✅ Self-ping OK — ${new Date().toLocaleTimeString()}`);
-    } catch (e: any) {
+    } catch (e) {
       addGlobalLog(`[KeepAlive] ⚠️ Ping failed: ${e.message}`);
     }
   }, interval);
   addGlobalLog(`[KeepAlive] 🚀 Self-ping started → ${selfUrl}`);
 }
 
-// ── Immortal Crash Recovery Process Event Handlers ────────────────
 process.on("uncaughtException", (err) => {
   addGlobalLog(`[FATAL] Uncaught Exception: ${err.message || err}`);
 });
@@ -1357,7 +1301,6 @@ process.on("unhandledRejection", (reason) => {
   addGlobalLog(`[FATAL] Unhandled Rejection: ${reason}`);
 });
 
-// ── HTTP Listening Server ─────────────────────────────────────────
 httpServer.listen(PORT, () => {
   addGlobalLog(`==================================================`);
   addGlobalLog(` Minecraft AFK Bot Manager Server Running on Port ${PORT}`);
